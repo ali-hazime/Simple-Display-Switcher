@@ -1,0 +1,10 @@
+# Machine-specific display profiles (contain local monitor device paths)
+.cfg
+
+# Compiled binaries (attach DisplayProfile.exe to a GitHub Release instead)
+.exe
+
+# Optional source artwork (keep monitor.ico tracked so others can rebuild with the icon)
+monitor.png
+Standard.cfg
+Work.cfg
