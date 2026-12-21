@@ -20,8 +20,12 @@ static class DisplayApi
 
     const int DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME = 2;
     const uint DISPLAYCONFIG_MODE_INFO_TYPE_TARGET = 2;
+    const uint DISPLAYCONFIG_MODE_INFO_TYPE_DESKTOP_IMAGE = 3;
     const int ERROR_INSUFFICIENT_BUFFER = 122;
     const int FILE_VERSION = 1;
+    const int MAX_PATHS = 64;
+    const int MAX_MODES = 256;
+    const long MAX_PROFILE_BYTES = 1024 * 1024;
 
     [StructLayout(LayoutKind.Sequential)]
     struct LUID
@@ -234,6 +238,25 @@ static class DisplayApi
             return false;
         }
 
+        if (paths.Length == 0)
+        {
+            message = "No active displays found to save.";
+            return false;
+        }
+
+        string[] devPaths = new string[paths.Length];
+        for (int i = 0; i < paths.Length; i++)
+        {
+            DISPLAYCONFIG_TARGET_DEVICE_NAME info;
+            int nameErr = GetTargetName(paths[i].targetInfo, out info);
+            if (nameErr != 0 || string.IsNullOrEmpty(info.monitorDevicePath))
+            {
+                message = "Failed to read monitor device path for active display " + (i + 1) + " (error " + nameErr + ").";
+                return false;
+            }
+            devPaths[i] = info.monitorDevicePath;
+        }
+
         try
         {
             using (BinaryWriter bw = new BinaryWriter(File.Open(filePath, FileMode.Create)))
@@ -242,9 +265,7 @@ static class DisplayApi
                 bw.Write(paths.Length);
                 for (int i = 0; i < paths.Length; i++)
                 {
-                    DISPLAYCONFIG_TARGET_DEVICE_NAME info;
-                    GetTargetName(paths[i].targetInfo, out info);
-                    bw.Write(info.monitorDevicePath ?? "");
+                    bw.Write(devPaths[i]);
                     bw.Write(ToBytes(paths[i]));
                 }
                 bw.Write(modes.Length);
@@ -269,6 +290,21 @@ static class DisplayApi
         if (!File.Exists(filePath))
         {
             message = "Profile not found: " + filePath;
+            return false;
+        }
+
+        try
+        {
+            FileInfo fi = new FileInfo(filePath);
+            if (fi.Length == 0 || fi.Length > MAX_PROFILE_BYTES)
+            {
+                message = "Invalid profile file size.";
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            message = "Failed to inspect profile: " + ex.Message;
             return false;
         }
 
@@ -315,11 +351,30 @@ static class DisplayApi
                 }
 
                 int pathCount = br.ReadInt32();
+                if (pathCount <= 0 || pathCount > MAX_PATHS)
+                {
+                    message = "Invalid profile file (unexpected display count).";
+                    return false;
+                }
+
                 paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
                 for (int i = 0; i < pathCount; i++)
                 {
                     string devPath = br.ReadString();
-                    paths[i] = FromBytes<DISPLAYCONFIG_PATH_INFO>(br.ReadBytes(pathSize));
+                    if (string.IsNullOrEmpty(devPath))
+                    {
+                        message = "Invalid profile file (missing monitor device path).";
+                        return false;
+                    }
+
+                    byte[] pathBytes = br.ReadBytes(pathSize);
+                    if (pathBytes.Length != pathSize)
+                    {
+                        message = "Corrupted or truncated profile file.";
+                        return false;
+                    }
+
+                    paths[i] = FromBytes<DISPLAYCONFIG_PATH_INFO>(pathBytes);
 
                     if (!liveAdapters.ContainsKey(devPath))
                     {
@@ -339,12 +394,26 @@ static class DisplayApi
                 }
 
                 int modeCount = br.ReadInt32();
+                if (modeCount < 0 || modeCount > MAX_MODES)
+                {
+                    message = "Invalid profile file (unexpected mode count).";
+                    return false;
+                }
+
                 modes = new DISPLAYCONFIG_MODE_INFO[modeCount];
                 for (int i = 0; i < modeCount; i++)
                 {
-                    modes[i] = FromBytes<DISPLAYCONFIG_MODE_INFO>(br.ReadBytes(modeSize));
+                    byte[] modeBytes = br.ReadBytes(modeSize);
+                    if (modeBytes.Length != modeSize)
+                    {
+                        message = "Corrupted or truncated profile file.";
+                        return false;
+                    }
+
+                    modes[i] = FromBytes<DISPLAYCONFIG_MODE_INFO>(modeBytes);
                     long oldKey = LuidKey(modes[i].adapterId);
-                    if (modes[i].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_TARGET)
+                    if (modes[i].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_TARGET ||
+                        modes[i].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_DESKTOP_IMAGE)
                     {
                         string tKey = oldKey + ":" + modes[i].id;
                         if (targetMap.ContainsKey(tKey)) modes[i].id = targetMap[tKey];
@@ -389,43 +458,67 @@ class MainForm : Form
     readonly NotifyIcon trayIcon;
     readonly ContextMenuStrip trayMenu;
     readonly Timer refreshTimer;
+    readonly Icon exeIcon;
+    bool suppressNameSync;
 
     public MainForm()
     {
         profilesDir = AppDomain.CurrentDomain.BaseDirectory;
 
+        float dpiScale = 1.0f;
+        try
+        {
+            using (Graphics g = CreateGraphics())
+            {
+                dpiScale = g.DpiX / 96.0f;
+            }
+        }
+        catch { }
+
+        Func<int, int> S = px => (int)Math.Round(px * dpiScale);
+
         Text = "Simple Display Switcher";
         Font = new Font("Segoe UI", 9F);
-        AutoScaleMode = AutoScaleMode.Font;
+        AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(420, 412);
-        MinimumSize = new Size(380, 380);
-        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        ClientSize = new Size(S(420), S(412));
+        MinimumSize = new Size(S(380), S(380));
+
+        try { exeIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+        catch { exeIcon = null; }
+        Icon = exeIcon ?? SystemIcons.Application;
 
         Label lblActiveHeader = new Label();
         lblActiveHeader.Text = "Currently active displays:";
-        lblActiveHeader.Location = new Point(14, 12);
-        lblActiveHeader.Size = new Size(392, 18);
+        lblActiveHeader.Location = new Point(S(14), S(12));
+        lblActiveHeader.Size = new Size(S(392), S(18));
         lblActiveHeader.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 
         lstActive = new ListBox();
-        lstActive.Location = new Point(14, 32);
-        lstActive.Size = new Size(392, 72);
+        lstActive.Location = new Point(S(14), S(32));
+        lstActive.Size = new Size(S(392), S(72));
         lstActive.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         lstActive.SelectionMode = SelectionMode.None;
+        lstActive.HorizontalScrollbar = true;
         lstActive.TabStop = false;
 
         Label lblProfilesHeader = new Label();
         lblProfilesHeader.Text = "Saved profiles (double-click to switch):";
-        lblProfilesHeader.Location = new Point(14, 114);
-        lblProfilesHeader.Size = new Size(392, 18);
+        lblProfilesHeader.Location = new Point(S(14), S(114));
+        lblProfilesHeader.Size = new Size(S(392), S(18));
         lblProfilesHeader.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
 
         lstProfiles = new ListBox();
-        lstProfiles.Location = new Point(14, 134);
-        lstProfiles.Size = new Size(392, 116);
+        lstProfiles.Location = new Point(S(14), S(134));
+        lstProfiles.Size = new Size(S(392), S(116));
         lstProfiles.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-        lstProfiles.MouseDoubleClick += delegate { ApplySelectedProfile(); };
+        lstProfiles.MouseDoubleClick += (s, e) =>
+        {
+            if (lstProfiles.IndexFromPoint(e.Location) != ListBox.NoMatches)
+            {
+                ApplySelectedProfile();
+            }
+        };
         lstProfiles.KeyDown += (s, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -436,7 +529,7 @@ class MainForm : Form
         };
         lstProfiles.SelectedIndexChanged += delegate
         {
-            if (lstProfiles.SelectedItem != null)
+            if (!suppressNameSync && lstProfiles.SelectedItem != null)
             {
                 txtName.Text = lstProfiles.SelectedItem.ToString();
             }
@@ -444,22 +537,22 @@ class MainForm : Form
 
         Button btnApply = new Button();
         btnApply.Text = "Apply Selected";
-        btnApply.Location = new Point(14, 258);
-        btnApply.Size = new Size(124, 30);
+        btnApply.Location = new Point(S(14), S(258));
+        btnApply.Size = new Size(S(124), S(30));
         btnApply.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         btnApply.Click += delegate { ApplySelectedProfile(); };
 
         Button btnDelete = new Button();
         btnDelete.Text = "Delete";
-        btnDelete.Location = new Point(146, 258);
-        btnDelete.Size = new Size(84, 30);
+        btnDelete.Location = new Point(S(146), S(258));
+        btnDelete.Size = new Size(S(84), S(30));
         btnDelete.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         btnDelete.Click += delegate { DeleteSelectedProfile(); };
 
         Button btnOpenFolder = new Button();
         btnOpenFolder.Text = "Open Folder";
-        btnOpenFolder.Location = new Point(238, 258);
-        btnOpenFolder.Size = new Size(92, 30);
+        btnOpenFolder.Location = new Point(S(238), S(258));
+        btnOpenFolder.Size = new Size(S(92), S(30));
         btnOpenFolder.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         btnOpenFolder.Click += delegate
         {
@@ -469,25 +562,25 @@ class MainForm : Form
 
         Button btnRefresh = new Button();
         btnRefresh.Text = "Refresh";
-        btnRefresh.Location = new Point(338, 258);
-        btnRefresh.Size = new Size(68, 30);
+        btnRefresh.Location = new Point(S(338), S(258));
+        btnRefresh.Size = new Size(S(68), S(30));
         btnRefresh.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
         btnRefresh.Click += delegate
         {
             RefreshActiveDisplays();
-            RefreshProfiles();
+            RefreshProfiles(true);
             SetStatus("Refreshed.", false);
         };
 
         Label lblSave = new Label();
         lblSave.Text = "Save current monitor layout as:";
-        lblSave.Location = new Point(14, 300);
-        lblSave.Size = new Size(392, 18);
+        lblSave.Location = new Point(S(14), S(300));
+        lblSave.Size = new Size(S(392), S(18));
         lblSave.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
 
         txtName = new TextBox();
-        txtName.Location = new Point(14, 320);
-        txtName.Size = new Size(256, 24);
+        txtName.Location = new Point(S(14), S(320));
+        txtName.Size = new Size(S(256), S(24));
         txtName.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         txtName.KeyDown += (s, e) =>
         {
@@ -500,22 +593,22 @@ class MainForm : Form
 
         Button btnSave = new Button();
         btnSave.Text = "Save Current";
-        btnSave.Location = new Point(278, 318);
-        btnSave.Size = new Size(128, 28);
+        btnSave.Location = new Point(S(278), S(318));
+        btnSave.Size = new Size(S(128), S(28));
         btnSave.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
         btnSave.Click += delegate { SaveCurrentProfile(); };
 
         chkMinimizeToTray = new CheckBox();
         chkMinimizeToTray.Text = "Minimize to system tray";
-        chkMinimizeToTray.Location = new Point(14, 354);
-        chkMinimizeToTray.Size = new Size(220, 20);
+        chkMinimizeToTray.Location = new Point(S(14), S(354));
+        chkMinimizeToTray.Size = new Size(S(220), S(20));
         chkMinimizeToTray.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         chkMinimizeToTray.Checked = true;
 
         lblStatus = new Label();
         lblStatus.Text = "Ready.";
-        lblStatus.Location = new Point(14, 382);
-        lblStatus.Size = new Size(392, 22);
+        lblStatus.Location = new Point(S(14), S(382));
+        lblStatus.Size = new Size(S(392), S(22));
         lblStatus.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         lblStatus.ForeColor = SystemColors.GrayText;
 
@@ -530,6 +623,8 @@ class MainForm : Form
 
         // System tray icon & context menu
         trayMenu = new ContextMenuStrip();
+        trayMenu.Opening += delegate { RefreshProfiles(true); };
+
         trayIcon = new NotifyIcon();
         trayIcon.Icon = Icon;
         trayIcon.Text = "Simple Display Switcher";
@@ -561,10 +656,61 @@ class MainForm : Form
             trayIcon.Visible = false;
             trayIcon.Dispose();
             trayMenu.Dispose();
+            if (exeIcon != null)
+            {
+                exeIcon.Dispose();
+            }
         };
 
         RefreshActiveDisplays();
-        RefreshProfiles();
+        RefreshProfiles(false);
+    }
+
+    static bool IsReservedFileName(string name)
+    {
+        int dot = name.IndexOf('.');
+        string baseName = (dot >= 0 ? name.Substring(0, dot) : name).TrimEnd(' ').ToUpperInvariant();
+        switch (baseName)
+        {
+            case "CON":
+            case "PRN":
+            case "AUX":
+            case "NUL":
+            case "COM1":
+            case "COM2":
+            case "COM3":
+            case "COM4":
+            case "COM5":
+            case "COM6":
+            case "COM7":
+            case "COM8":
+            case "COM9":
+            case "LPT1":
+            case "LPT2":
+            case "LPT3":
+            case "LPT4":
+            case "LPT5":
+            case "LPT6":
+            case "LPT7":
+            case "LPT8":
+            case "LPT9":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    void SelectProfileIgnoreCase(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return;
+        for (int i = 0; i < lstProfiles.Items.Count; i++)
+        {
+            if (string.Equals(lstProfiles.Items[i].ToString(), name, StringComparison.OrdinalIgnoreCase))
+            {
+                lstProfiles.SelectedIndex = i;
+                return;
+            }
+        }
     }
 
     void RestoreFromTray()
@@ -606,54 +752,61 @@ class MainForm : Form
         lstActive.EndUpdate();
     }
 
-    void RefreshProfiles()
+    void RefreshProfiles(bool preserveTextBox)
     {
         string previous = lstProfiles.SelectedItem != null ? lstProfiles.SelectedItem.ToString() : null;
 
+        bool prevSuppress = suppressNameSync;
+        suppressNameSync = preserveTextBox;
         lstProfiles.BeginUpdate();
-        lstProfiles.Items.Clear();
-
-        trayMenu.Items.Clear();
-
-        string[] files;
-        try { files = Directory.GetFiles(profilesDir, "*.cfg"); }
-        catch { files = new string[0]; }
-        Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-
-        for (int i = 0; i < files.Length; i++)
+        try
         {
-            string name = Path.GetFileNameWithoutExtension(files[i]);
-            lstProfiles.Items.Add(name);
+            lstProfiles.Items.Clear();
+            trayMenu.Items.Clear();
 
-            string capturedName = name;
-            ToolStripMenuItem item = new ToolStripMenuItem("Switch to " + capturedName);
-            item.Click += delegate { ApplyProfile(capturedName); };
-            trayMenu.Items.Add(item);
+            string[] files;
+            try { files = Directory.GetFiles(profilesDir, "*.cfg"); }
+            catch { files = new string[0]; }
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < files.Length; i++)
+            {
+                string name = Path.GetFileNameWithoutExtension(files[i]);
+                lstProfiles.Items.Add(name);
+
+                string capturedName = name;
+                ToolStripMenuItem item = new ToolStripMenuItem("Switch to " + capturedName);
+                item.Click += delegate { ApplyProfile(capturedName); };
+                trayMenu.Items.Add(item);
+            }
+
+            if (files.Length > 0)
+            {
+                trayMenu.Items.Add(new ToolStripSeparator());
+            }
+
+            ToolStripMenuItem showItem = new ToolStripMenuItem("Open Window");
+            showItem.Click += delegate { RestoreFromTray(); };
+            trayMenu.Items.Add(showItem);
+
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("Exit");
+            exitItem.Click += delegate { Close(); };
+            trayMenu.Items.Add(exitItem);
+
+            if (previous != null)
+            {
+                SelectProfileIgnoreCase(previous);
+            }
+            if (lstProfiles.SelectedIndex == -1 && lstProfiles.Items.Count > 0)
+            {
+                lstProfiles.SelectedIndex = 0;
+            }
         }
-
-        if (files.Length > 0)
+        finally
         {
-            trayMenu.Items.Add(new ToolStripSeparator());
+            lstProfiles.EndUpdate();
+            suppressNameSync = prevSuppress;
         }
-
-        ToolStripMenuItem showItem = new ToolStripMenuItem("Open Window");
-        showItem.Click += delegate { RestoreFromTray(); };
-        trayMenu.Items.Add(showItem);
-
-        ToolStripMenuItem exitItem = new ToolStripMenuItem("Exit");
-        exitItem.Click += delegate { Close(); };
-        trayMenu.Items.Add(exitItem);
-
-        if (previous != null && lstProfiles.Items.Contains(previous))
-        {
-            lstProfiles.SelectedItem = previous;
-        }
-        else if (lstProfiles.Items.Count > 0)
-        {
-            lstProfiles.SelectedIndex = 0;
-        }
-
-        lstProfiles.EndUpdate();
     }
 
     void ApplySelectedProfile()
@@ -686,10 +839,10 @@ class MainForm : Form
 
     void SaveCurrentProfile()
     {
-        string name = txtName.Text.Trim();
+        string name = txtName.Text.Trim().TrimEnd('.', ' ');
         if (name.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase))
         {
-            name = name.Substring(0, name.Length - 4).Trim();
+            name = name.Substring(0, name.Length - 4).Trim().TrimEnd('.', ' ');
         }
 
         if (string.IsNullOrEmpty(name))
@@ -698,9 +851,9 @@ class MainForm : Form
             return;
         }
 
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || IsReservedFileName(name))
         {
-            SetStatus("Profile name contains invalid filename characters.", true);
+            SetStatus("Profile name is reserved or contains invalid characters.", true);
             return;
         }
 
@@ -720,8 +873,8 @@ class MainForm : Form
         SetStatus(msg, !ok);
         if (ok)
         {
-            RefreshProfiles();
-            lstProfiles.SelectedItem = name;
+            RefreshProfiles(true);
+            SelectProfileIgnoreCase(name);
         }
     }
 
@@ -744,7 +897,7 @@ class MainForm : Form
         try
         {
             File.Delete(Path.Combine(profilesDir, name + ".cfg"));
-            RefreshProfiles();
+            RefreshProfiles(false);
             SetStatus("Deleted " + name + ".cfg", false);
         }
         catch (Exception ex)
@@ -756,23 +909,46 @@ class MainForm : Form
 
 static class Program
 {
+    [DllImport("user32.dll")]
+    static extern bool SetProcessDPIAware();
+
     [STAThread]
     static int Main(string[] args)
     {
+        try
+        {
+            if (Environment.OSVersion.Version.Major >= 6)
+            {
+                SetProcessDPIAware();
+            }
+        }
+        catch { }
+
         // Silent CLI mode so desktop shortcuts or scripts still work without a console window
         if (args.Length >= 2)
         {
             string cmd = args[0].ToLowerInvariant();
-            string msg;
-            if (cmd == "load")
+            if (cmd == "load" || cmd == "save")
             {
-                if (DisplayApi.Load(args[1], out msg)) return 0;
-                MessageBox.Show(msg, "Simple Display Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return 1;
-            }
-            if (cmd == "save")
-            {
-                if (DisplayApi.Save(args[1], out msg)) return 0;
+                if (string.IsNullOrWhiteSpace(args[1]))
+                {
+                    MessageBox.Show("Profile path cannot be empty.", "Simple Display Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return 1;
+                }
+
+                string targetFile = (Path.IsPathRooted(args[1]) || File.Exists(args[1]))
+                    ? args[1]
+                    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, args[1]);
+
+                string msg;
+                if (cmd == "load")
+                {
+                    if (DisplayApi.Load(targetFile, out msg)) return 0;
+                    MessageBox.Show(msg, "Simple Display Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return 1;
+                }
+
+                if (DisplayApi.Save(targetFile, out msg)) return 0;
                 MessageBox.Show(msg, "Simple Display Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }

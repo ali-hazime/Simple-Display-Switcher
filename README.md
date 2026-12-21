@@ -11,7 +11,7 @@ Built in pure C# 5 with zero external dependencies or third-party packages. It c
 - **Disconnects your primary screen cleanly:** Moving **Main display** to a screen that stays active before saving lets you toggle your usual primary monitor off and back on with one switch.
 - **Minimal GUI + system tray:** Lists active displays and saved `.cfg` profiles, double-click to switch, and minimizes to the system tray for two-click switching.
 - **Silent CLI mode:** Supports `load` and `save` arguments with no console window flash, so profiles work directly from desktop shortcuts or scripts.
-- **Tiny footprint:** Compiles to a single standalone `.exe` with no background service required when closed.
+- **Tiny footprint:** Compiles to a single standalone `.exe` (~52 KB with the embedded icon) with no background service required when closed.
 
 ## Requirements
 
@@ -50,10 +50,12 @@ Profiles are saved as `.cfg` files in the same folder as `SimpleDisplaySwitcher.
 - **Desktop shortcuts / CLI:** Pass `load` or `save` with a path to the `.cfg` file (no terminal window opens):
 
 ```cmd
-"C:\path\to\SimpleDisplaySwitcher.exe" load "C:\path\to\work.cfg"
-"C:\path\to\SimpleDisplaySwitcher.exe" load "C:\path\to\home.cfg"
-"C:\path\to\SimpleDisplaySwitcher.exe" save "C:\path\to\custom.cfg"
+"C:\path	o\SimpleDisplaySwitcher.exe" load "C:\path	o\work.cfg"
+"C:\path	o\SimpleDisplaySwitcher.exe" load "C:\path	o\home.cfg"
+"C:\path	o\SimpleDisplaySwitcher.exe" save "C:\path	o\custom.cfg"
 ```
+
+Relative profile paths automatically resolve against `SimpleDisplaySwitcher.exe`'s folder if not found in the current working directory, so desktop shortcuts don't need a "Start in" folder set.
 
 *(Windows tip: Turn on **Remember window locations based on monitor connection** under **Settings → System → Display → Multiple displays** so open apps return to their usual screens when you switch back.)*
 
@@ -62,7 +64,7 @@ Profiles are saved as `.cfg` files in the same folder as `SimpleDisplaySwitcher.
 Double-click `build.bat`, or run this manually from Command Prompt or PowerShell in this folder:
 
 ```cmd
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:monitor.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:SimpleDisplaySwitcher.exe SimpleDisplaySwitcher.cs
+C:\Windows\Microsoft.NET\Framework644.0.30319\csc.exe /target:winexe /win32icon:monitor.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:SimpleDisplaySwitcher.exe SimpleDisplaySwitcher.cs
 ```
 
 - Remove `/win32icon:monitor.ico` if you want to compile without the custom icon.
@@ -72,6 +74,7 @@ C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32ico
 
 - **Does not manage HDR or color profiles:** Focuses on topology, coordinates, resolution, refresh rate, and primary display assignment.
 - **Not for Specialized Displays:** Cannot toggle **Remove display from desktop** on/off.
+- **Dual-GPU / hybrid laptops:** On laptops with hybrid display routing where a monitor's source and target span different GPUs, adapter remapping may not restore the layout cleanly.
 - **Port/cable changes:** If you move a monitor to a different GPU port or replace a cable, re-save the affected `.cfg` files so the updated `monitorDevicePath` is recorded.
 - **Connected monitors only:** Every monitor saved inside a `.cfg` file must be connected and detected when loading that profile.
 
