@@ -1,4 +1,4 @@
-# Display Profile Switcher
+# Simple Display Switcher
 
 A lightweight, single-file Windows utility (GUI + silent CLI) for saving and switching multi-monitor layouts—including disconnecting your primary display—using Windows' native `DisplayConfig` API.
 
