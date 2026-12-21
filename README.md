@@ -19,9 +19,9 @@ Built in pure C# 5 with zero external dependencies or third-party packages. It c
 
 ## Getting Started
 
-Download `DisplayProfile.exe` from the **Releases** page, or compile `DisplayProfile.cs` yourself using the command below.
+Download `SimpleDisplaySwitcher.exe` from the **Releases** page, or compile `SimpleDisplaySwitcher.cs` yourself using the command below.
 
-> **Note:** Prebuilt unsigned executables may trigger a Windows SmartScreen warning. If you prefer, inspect `DisplayProfile.cs` and compile it locally in one command.
+> **Note:** Prebuilt unsigned executables may trigger a Windows SmartScreen warning. If you prefer, inspect `SimpleDisplaySwitcher.cs` and compile it locally in one command.
 
 ## Usage
 
@@ -33,15 +33,15 @@ Instead, always disconnect monitors using **Disconnect this display** on the mai
 
 ### 2. Save your profiles (GUI)
 
-1. Run `DisplayProfile.exe`.
+1. Run `SimpleDisplaySwitcher.exe`.
 2. **Save your full layout (e.g., `home`):** With all monitors active at your preferred positions, refresh rates, and **Main display**, enter `home` and click **Save Current**.
 3. **Set up your alternate layout (e.g., `work`):**
    - Open **Settings → System → Display**.
    - If you want to turn off your regular primary monitor, select a monitor that is **staying on**, expand **Multiple displays**, and check **Make this my main display** first.
    - Select each monitor you want turned off, open the dropdown next to **Identify**, and choose **Disconnect this display**.
-4. Return to `DisplayProfile.exe`, click **Refresh**, enter `work`, and click **Save Current**.
+4. Return to `SimpleDisplaySwitcher.exe`, click **Refresh**, enter `work`, and click **Save Current**.
 
-Profiles are saved as `.cfg` files in the same folder as `DisplayProfile.exe`.
+Profiles are saved as `.cfg` files in the same folder as `SimpleDisplaySwitcher.exe`.
 
 ### 3. Switch profiles
 
@@ -50,9 +50,9 @@ Profiles are saved as `.cfg` files in the same folder as `DisplayProfile.exe`.
 - **Desktop shortcuts / CLI:** Pass `load` or `save` with a path to the `.cfg` file (no terminal window opens):
 
 ```cmd
-"C:\path\to\DisplayProfile.exe" load "C:\path\to\work.cfg"
-"C:\path\to\DisplayProfile.exe" load "C:\path\to\home.cfg"
-"C:\path\to\DisplayProfile.exe" save "C:\path\to\custom.cfg"
+"C:\path\to\SimpleDisplaySwitcher.exe" load "C:\path\to\work.cfg"
+"C:\path\to\SimpleDisplaySwitcher.exe" load "C:\path\to\home.cfg"
+"C:\path\to\SimpleDisplaySwitcher.exe" save "C:\path\to\custom.cfg"
 ```
 
 *(Windows tip: Turn on **Remember window locations based on monitor connection** under **Settings → System → Display → Multiple displays** so open apps return to their usual screens when you switch back.)*
@@ -62,7 +62,7 @@ Profiles are saved as `.cfg` files in the same folder as `DisplayProfile.exe`.
 From Command Prompt or PowerShell in this folder:
 
 ```cmd
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:monitor.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:DisplayProfile.exe DisplayProfile.cs
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:monitor.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:SimpleDisplaySwitcher.exe SimpleDisplaySwitcher.cs
 ```
 
 - Remove `/win32icon:monitor.ico` if you want to compile without the custom icon.
