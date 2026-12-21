@@ -11,7 +11,7 @@ Built in pure C# 5 with zero external dependencies or third-party packages. It c
 - **Disconnects your primary screen cleanly:** Moving **Main display** to a screen that stays active before saving lets you toggle your usual primary monitor off and back on with one switch.
 - **Minimal GUI + system tray:** Lists active displays and saved `.cfg` profiles, double-click to switch, and minimizes to the system tray for two-click switching.
 - **Silent CLI mode:** Supports `load` and `save` arguments with no console window flash, so profiles work directly from desktop shortcuts or scripts.
-- **Tiny footprint:** Compiles to a single standalone `.exe` (~15 KB) with no background service required when closed.
+- **Tiny footprint:** Compiles to a single standalone `.exe` with no background service required when closed.
 
 ## Requirements
 
@@ -19,9 +19,9 @@ Built in pure C# 5 with zero external dependencies or third-party packages. It c
 
 ## Getting Started
 
-Download `SimpleDisplaySwitcher.exe` from the **Releases** page, or compile `SimpleDisplaySwitcher.cs` yourself using the command below.
+Download `SimpleDisplaySwitcher.exe` from the **Releases** page, or compile `SimpleDisplaySwitcher.cs` yourself using `build.bat` or the command below.
 
-> **Note:** Prebuilt unsigned executables may trigger a Windows SmartScreen warning. If you prefer, inspect `SimpleDisplaySwitcher.cs` and compile it locally in one command.
+> **Note:** Prebuilt unsigned executables may trigger a Windows SmartScreen warning. If you prefer, inspect `SimpleDisplaySwitcher.cs` and compile it locally.
 
 ## Usage
 
@@ -59,7 +59,7 @@ Profiles are saved as `.cfg` files in the same folder as `SimpleDisplaySwitcher.
 
 ## Building from Source
 
-From Command Prompt or PowerShell in this folder:
+Double-click `build.bat`, or run this manually from Command Prompt or PowerShell in this folder:
 
 ```cmd
 C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /win32icon:monitor.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:SimpleDisplaySwitcher.exe SimpleDisplaySwitcher.cs
