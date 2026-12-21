@@ -394,7 +394,7 @@ class MainForm : Form
     {
         profilesDir = AppDomain.CurrentDomain.BaseDirectory;
 
-        Text = "Display Profile Switcher";
+        Text = "Simple Display Switcher";
         Font = new Font("Segoe UI", 9F);
         AutoScaleMode = AutoScaleMode.Font;
         StartPosition = FormStartPosition.CenterScreen;
@@ -532,7 +532,7 @@ class MainForm : Form
         trayMenu = new ContextMenuStrip();
         trayIcon = new NotifyIcon();
         trayIcon.Icon = Icon;
-        trayIcon.Text = "Display Profile Switcher";
+        trayIcon.Text = "Simple Display Switcher";
         trayIcon.ContextMenuStrip = trayMenu;
         trayIcon.Visible = true;
         trayIcon.DoubleClick += delegate { RestoreFromTray(); };
@@ -680,7 +680,7 @@ class MainForm : Form
         }
         else if (!Visible)
         {
-            MessageBox.Show(msg, "Display Profile Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(msg, "Simple Display Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -767,13 +767,13 @@ static class Program
             if (cmd == "load")
             {
                 if (DisplayApi.Load(args[1], out msg)) return 0;
-                MessageBox.Show(msg, "Display Profile Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(msg, "Simple Display Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
             if (cmd == "save")
             {
                 if (DisplayApi.Save(args[1], out msg)) return 0;
-                MessageBox.Show(msg, "Display Profile Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(msg, "Simple Display Switcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }
